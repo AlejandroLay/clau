@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+/* Clau · tokens de marca (ver brand/kit/GUIA-DE-MARCA.md) */
+@theme {
+  --color-pino: #0f5a48;
+  --color-pino-oscuro: #0a4537;
+  --color-lima: #d7f26b;
+  --color-tinta: #0f1a17;
+  --color-noche: #17241f;
+  --color-noche-linea: #34433e;
+  --color-brote: #e7f1ec;
+  --color-niebla: #f4f7f5;
+  --color-linea: #e3eae6;
+  --color-linea-suave: #eef2f0;
+  --color-gris: #4f5c57;
+  --color-gris-claro: #a9b8b2;
+  --color-menta: #c9d6d1;
+  --color-aviso: #9a2a17;
+  --color-aviso-suave: #fbe9e5;
+  --color-apagado: #f1f3f2;
+}
+
+@theme inline {
+  --font-display: var(--font-cabinet), system-ui, sans-serif;
+  --font-sans: var(--font-satoshi), system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-white font-sans text-tinta antialiased;
+  }
+
+  ::selection {
+    @apply bg-lima text-tinta;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-pino;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
