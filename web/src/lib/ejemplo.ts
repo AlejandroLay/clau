@@ -32,16 +32,6 @@ export type Piso = {
   criterios?: Criterio[];
 };
 
-export type Alerta = {
-  id: string;
-  persona: string;
-  imprescindible: string;
-  deseable: string;
-  avisarSi: string;
-  canal: string;
-  activa: boolean;
-};
-
 export const pisoDestacado: Piso = {
   id: "verdi",
   calle: "Carrer de Verdi",
@@ -65,74 +55,6 @@ export const pisoDestacado: Piso = {
     { texto: "Terraza", tipo: "deseable", cumple: false },
   ],
 };
-
-export const ultimosPisos: Piso[] = [
-  pisoDestacado,
-  {
-    id: "comte-borrell",
-    calle: "Carrer del Comte Borrell",
-    barrio: "Sant Antoni",
-    ciudad: "Barcelona",
-    precio: 345000,
-    m2: 74,
-    habitaciones: 2,
-    banos: 1,
-    planta: "1.º",
-    ascensor: false,
-    eurM2Zona: 4660,
-    encaje: "medias",
-    portales: 1,
-    hace: "hace 1 h",
-    nota: "Bajó 15.000 € · falta: ascensor",
-  },
-  {
-    id: "travessera",
-    calle: "Travessera de Gràcia",
-    barrio: "Gràcia",
-    ciudad: "Barcelona",
-    precio: 349000,
-    m2: 70,
-    habitaciones: 3,
-    banos: 1,
-    planta: "Bajo interior",
-    ascensor: false,
-    eurM2Zona: 4580,
-    encaje: "no",
-    portales: 3,
-    hace: "hace 3 h",
-    nota: "No avisado: caro y sin ascensor",
-  },
-];
-
-export const alertas: Alerta[] = [
-  {
-    id: "yo",
-    persona: "Tú",
-    imprescindible: "Gràcia, Sant Antoni · 2+ hab · ≤ 350.000 € · ascensor",
-    deseable: "Terraza",
-    avisarSi: "Encaja y precio ≤ zona",
-    canal: "Telegram",
-    activa: true,
-  },
-  {
-    id: "p2",
-    persona: "[Persona 2]",
-    imprescindible: "Benimaclet · 3 hab · ≤ 260.000 €",
-    deseable: "Colegio cerca, terraza",
-    avisarSi: "Encaja",
-    canal: "Correo diario",
-    activa: true,
-  },
-  {
-    id: "p3",
-    persona: "[Persona 3]",
-    imprescindible: "Alquiler · Ruzafa · ≤ 1.100 €/mes",
-    deseable: "Amueblado",
-    avisarSi: "Encaja a medias o mejor",
-    canal: "Móvil",
-    activa: false,
-  },
-];
 
 /** Diferencia en % del €/m² del piso frente a la zona (negativo = más barato). */
 export function difZona(p: Piso) {

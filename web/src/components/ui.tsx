@@ -26,7 +26,7 @@ export function ButtonLink({ tone = "pino", size = "md", className, ...props }: 
 }
 
 type TagProps = {
-  tone?: "encaja" | "medias" | "no" | "brote" | "aviso" | "noche";
+  tone?: "encaja" | "medias" | "no" | "brote" | "aviso" | "noche" | "oscuro" | "nuevo";
   children: ReactNode;
   className?: string;
 };
@@ -38,6 +38,8 @@ const tagTones = {
   brote: "bg-brote text-pino",
   aviso: "bg-aviso-suave text-aviso",
   noche: "border border-noche-linea text-menta",
+  oscuro: "bg-tinta text-white",
+  nuevo: "bg-tinta text-lima",
 } as const;
 
 export function Tag({ tone = "brote", children, className }: TagProps) {
