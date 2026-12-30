@@ -4,7 +4,7 @@ import { ButtonLink } from "@/components/ui";
 
 const links = [
   { href: "/#como", label: "Cómo funciona" },
-  { href: "/#encaje", label: "El encaje" },
+  { href: "/#numeros", label: "Las cuentas" },
   { href: "/#avisos", label: "Avisos" },
 ];
 
@@ -28,10 +28,10 @@ export function SiteHeader() {
               </li>
             ))}
           </ul>
-          <Link href="/panel" className="hidden text-tinta sm:inline">
+          <Link href="/entrar" className="hidden text-tinta sm:inline">
             Entrar
           </Link>
-          <ButtonLink href="/panel">Crear alerta</ButtonLink>
+          <ButtonLink href="/registro">Crear cuenta</ButtonLink>
         </div>
       </nav>
     </header>

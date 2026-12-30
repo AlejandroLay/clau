@@ -20,11 +20,11 @@ const satoshi = localFont({
 
 export const metadata: Metadata = {
   title: {
-    default: "Clau · Tu próximo piso, antes que nadie",
+    default: "Clau · Tu próxima inversión, antes que nadie",
     template: "%s · Clau",
   },
   description:
-    "Clau vigila Idealista, Fotocasa, Habitaclia y pisos.com por ti, mide cada anuncio contra lo que pides y solo te avisa cuando un piso encaja contigo.",
+    "Clau vigila Idealista, Fotocasa, Habitaclia y pisos.com, calcula lo que costaría comprar, reformar y vender cada piso y solo te avisa cuando la operación sale a cuenta.",
   applicationName: "Clau",
 };
 

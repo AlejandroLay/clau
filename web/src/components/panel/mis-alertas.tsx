@@ -8,12 +8,15 @@ import {
   CANAL_NOMBRE,
   FRECUENCIA_TEXTO,
   deseablesDe,
-  imprescindiblesDe,
+  numerosDe,
   precioTexto,
+  requisitosDe,
   simular,
   zonaTexto,
 } from "@/lib/alertas";
 import { alertasStore, useAlertas, type AlertaGuardada } from "@/lib/alertas-store";
+import { useSupuestos } from "@/lib/ajustes";
+import { eurSigno, pct } from "@/lib/inversion";
 import { pisosEncontrados } from "@/lib/pisos";
 
 type Filtro = "todas" | "activas" | "pausa";
@@ -34,7 +37,7 @@ export function MisAlertas() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="font-display text-[40px] leading-none font-extrabold tracking-[-0.03em]">Mis alertas</h1>
-          <p className="text-[15px] text-gris">Lo que buscas y cuándo te avisa Clau.</p>
+          <p className="text-[15px] text-gris">Dónde buscas oportunidades, qué números pides y cuándo te avisa Clau.</p>
         </div>
         <Link
           href="/panel/alertas/nueva"
@@ -111,8 +114,11 @@ export function MisAlertas() {
 
 function TarjetaAlerta({ alerta: a, nueva }: { alerta: AlertaGuardada; nueva: boolean }) {
   const [confirmando, setConfirmando] = useState(false);
-  const sim = simular(pisosEncontrados, a);
-  const imprescindibles = imprescindiblesDe(a);
+  const s = useSupuestos();
+  const sim = simular(pisosEncontrados, a, s);
+  const numeros = numerosDe(a);
+  const imprescindibles = requisitosDe(a);
+  const mejor = sim.avisos[0];
   const deseables = deseablesDe(a);
 
   return (
@@ -128,7 +134,7 @@ function TarjetaAlerta({ alerta: a, nueva }: { alerta: AlertaGuardada; nueva: bo
               {a.nombre}
             </h2>
             <span className="text-[13px] text-gris">
-              {a.operacion === "compra" ? "Compra" : "Alquiler"} · {a.ciudad}
+              {a.ciudad} · {a.barrios.length ? `${a.barrios.length} ${a.barrios.length === 1 ? "barrio" : "barrios"}` : "toda la ciudad"}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -156,6 +162,14 @@ function TarjetaAlerta({ alerta: a, nueva }: { alerta: AlertaGuardada; nueva: bo
         </p>
 
         <dl className="flex flex-col gap-2.5 text-sm">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <dt className="mr-1 text-[13px] text-gris">Tus números</dt>
+            {numeros.map((t) => (
+              <dd key={t}>
+                <span className="inline-flex rounded-md bg-tinta px-2 py-1 text-xs font-medium text-lima tabular-nums">{t}</span>
+              </dd>
+            ))}
+          </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <dt className="mr-1 text-[13px] text-gris">Imprescindible</dt>
             {imprescindibles.map((t) => (
@@ -192,12 +206,21 @@ function TarjetaAlerta({ alerta: a, nueva }: { alerta: AlertaGuardada; nueva: bo
             <>
               Esta semana:{" "}
               <strong className="font-medium tabular-nums">
-                {sim.avisos.length} {sim.avisos.length === 1 ? "aviso" : "avisos"}
+                {sim.avisos.length} {sim.avisos.length === 1 ? "oportunidad" : "oportunidades"}
               </strong>
               <span className="text-gris">
                 {" "}
                 · {sim.encaja} encajan · {sim.medias} a medias
               </span>
+              {mejor && (
+                <span className="mt-1 block text-[13px] text-gris">
+                  La mejor:{" "}
+                  <Link href={`/panel/pisos/${mejor.piso.id}`} className="font-medium text-tinta hover:underline">
+                    {mejor.piso.calle}
+                  </Link>{" "}
+                  · <span className="font-medium text-pino">{eurSigno(mejor.analisis.beneficio)}</span> · {pct(mejor.analisis.rentabilidad)}
+                </span>
+              )}
             </>
           )}
         </p>

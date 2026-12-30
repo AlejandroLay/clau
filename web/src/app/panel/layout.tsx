@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ClauLogo } from "@/components/brand/logo";
+import { MenuUsuario } from "@/components/panel/menu-usuario";
 import { PanelNav } from "@/components/panel/panel-nav";
 
 export default function PanelLayout({ children }: { children: ReactNode }) {
@@ -18,6 +19,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
           </span>
           <span className="text-[13px] text-gris-claro">Última pasada hace 4 min · 4 portales</span>
         </div>
+        <MenuUsuario />
       </aside>
       <div className="flex min-w-0 flex-[999_1_560px] flex-col">{children}</div>
     </div>

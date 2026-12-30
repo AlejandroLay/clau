@@ -7,9 +7,12 @@ import { Interruptor, Segmentado } from "@/components/panel/controles";
 import { ajustes as almacenAjustes, useAjustes, type Ajustes } from "@/lib/ajustes";
 import { alertasStore } from "@/lib/alertas-store";
 import { favoritos as almacenFavoritos } from "@/lib/favoritos";
+import { SUPUESTOS_INICIALES, analizar, eur, eurSigno, pct, type Supuestos } from "@/lib/inversion";
+import { pisoPorId } from "@/lib/pisos";
 
 const SECCIONES = [
   { id: "cuenta", texto: "Tu cuenta" },
+  { id: "numeros", texto: "Tus números" },
   { id: "avisos", texto: "Avisos" },
   { id: "busqueda", texto: "Búsqueda" },
   { id: "datos", texto: "Privacidad y datos" },
@@ -30,6 +33,8 @@ export function MisAjustes() {
   const hayCambios = borrador !== null && JSON.stringify(a) !== JSON.stringify(guardado);
 
   const set = <K extends keyof Ajustes>(k: K, v: Ajustes[K]) => setBorrador({ ...a, [k]: v });
+  const sup: Supuestos = { ...SUPUESTOS_INICIALES, ...a.supuestos };
+  const setSup = <K extends keyof Supuestos>(k: K, v: number) => set("supuestos", { ...sup, [k]: v });
 
   function avisar(texto: string) {
     setAviso(texto);
@@ -49,7 +54,7 @@ export function MisAjustes() {
     const datos = {
       exportado: new Date().toISOString(),
       ajustes: guardado,
-      alertas: JSON.parse(localStorage.getItem("clau:alertas:v2") ?? "null"),
+      alertas: alertasStore.exportar(),
       favoritos: almacenFavoritos.leer(),
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 2)], { type: "application/json" }));
@@ -70,7 +75,7 @@ export function MisAjustes() {
     <main className="@container flex flex-col gap-6 px-6 py-8 md:px-10">
       <div className="flex flex-col gap-1">
         <h1 className="font-display text-[40px] leading-none font-extrabold tracking-[-0.03em]">Ajustes</h1>
-        <p className="text-[15px] text-gris">Tu cuenta y cómo quieres que Clau te avise.</p>
+        <p className="text-[15px] text-gris">Tu cuenta, los números con los que Clau calcula cada operación y cómo te avisa.</p>
       </div>
 
       <div className="grid items-start gap-6 @4xl:grid-cols-[200px_minmax(0,1fr)]">
@@ -120,6 +125,52 @@ export function MisAjustes() {
                 Cambiar contraseña
               </button>
             </Fila>
+          </Seccion>
+
+          {/* Tus números */}
+          <Seccion
+            id="numeros"
+            titulo="Tus números"
+            detalle="Los supuestos con los que Clau calcula el beneficio y la rentabilidad de cada piso. Ajústalos a tu experiencia y a tu zona."
+          >
+            <Grupo titulo="Al comprar y al vender">
+              <Numero id="s-gc" etiqueta="Gastos de compra" detalle="ITP, notaría, registro y gestoría" sufijo="%" paso={0.5} valor={sup.gastosCompra} onChange={(v) => setSup("gastosCompra", v)} />
+              <Numero id="s-gv" etiqueta="Gastos de venta" detalle="Agencia y plusvalía municipal" sufijo="%" paso={0.5} valor={sup.gastosVenta} onChange={(v) => setSup("gastosVenta", v)} />
+            </Grupo>
+            <Grupo titulo="Reforma">
+              <Numero id="s-ri" etiqueta="Reforma integral" sufijo="€/m²" paso={50} valor={sup.reformaIntegral} onChange={(v) => setSup("reformaIntegral", v)} />
+              <Numero id="s-rp" etiqueta="Reforma parcial" sufijo="€/m²" paso={50} valor={sup.reformaParcial} onChange={(v) => setSup("reformaParcial", v)} />
+              <Numero id="s-rl" etiqueta="Buen estado (pintura y arreglos)" sufijo="€/m²" paso={10} valor={sup.reformaLigera} onChange={(v) => setSup("reformaLigera", v)} />
+              <Numero id="s-im" etiqueta="Colchón para imprevistos" detalle="Se suma a la reforma" sufijo="%" paso={1} valor={sup.imprevistos} onChange={(v) => setSup("imprevistos", v)} />
+            </Grupo>
+            <Grupo titulo="Tiempo de la operación">
+              <Numero id="s-cm" etiqueta="Gastos mientras es tuyo" detalle="IBI, comunidad, suministros y seguro" sufijo="€/mes" paso={25} valor={sup.costesMensuales} onChange={(v) => setSup("costesMensuales", v)} />
+              <Numero id="s-mi" etiqueta="Meses con reforma integral" sufijo="meses" paso={1} valor={sup.mesesIntegral} onChange={(v) => setSup("mesesIntegral", v)} />
+              <Numero id="s-mp" etiqueta="Meses con reforma parcial" sufijo="meses" paso={1} valor={sup.mesesParcial} onChange={(v) => setSup("mesesParcial", v)} />
+              <Numero id="s-ml" etiqueta="Meses si está en buen estado" sufijo="meses" paso={1} valor={sup.mesesLigera} onChange={(v) => setSup("mesesLigera", v)} />
+            </Grupo>
+            <Grupo titulo="Tu objetivo">
+              <Numero
+                id="s-ob"
+                etiqueta="Rentabilidad que buscas"
+                detalle="Con ella se calcula el precio máximo de compra de cada piso"
+                sufijo="%"
+                paso={1}
+                valor={sup.objetivo}
+                onChange={(v) => setSup("objetivo", v)}
+              />
+            </Grupo>
+            <EjemploNumeros s={sup} />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[13px] text-gris">Son estimaciones antes de impuestos sobre el beneficio y de financiación.</p>
+              <button
+                type="button"
+                onClick={() => set("supuestos", SUPUESTOS_INICIALES)}
+                className="text-sm font-medium text-pino underline-offset-4 hover:underline"
+              >
+                Volver a los valores de Clau
+              </button>
+            </div>
           </Seccion>
 
           {/* Avisos */}
@@ -236,26 +287,7 @@ export function MisAjustes() {
           </Seccion>
 
           {/* Búsqueda */}
-          <Seccion id="busqueda" titulo="Búsqueda" detalle="Cómo mide Clau los pisos para ti.">
-            <div className="flex flex-col gap-2.5">
-              <div className="flex items-baseline justify-between gap-3">
-                <label htmlFor="margen" className="text-sm font-medium">Qué cuenta como «barato para la zona»</label>
-                <span className="text-sm font-medium tabular-nums">{a.margenZona === 0 ? "Cualquiera bajo zona" : `${a.margenZona} % o más`}</span>
-              </div>
-              <input
-                id="margen"
-                type="range"
-                min={0}
-                max={20}
-                step={1}
-                value={a.margenZona}
-                onChange={(e) => set("margenZona", Number(e.target.value))}
-                className="w-full accent-pino"
-              />
-              <p className="text-[13px] text-gris">
-                Un piso es barato si pide al menos un {a.margenZona} % menos por m² que los parecidos de su barrio.
-              </p>
-            </div>
+          <Seccion id="busqueda" titulo="Búsqueda" detalle="Qué pisos ves y cómo se agrupan.">
             <Interruptor
               activo={a.ocultarDescartados}
               onChange={(v) => set("ocultarDescartados", v)}
@@ -344,6 +376,87 @@ export function MisAjustes() {
 }
 
 /* ───────────── Piezas ───────────── */
+
+function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <fieldset className="flex flex-col gap-3 border-t border-linea-suave pt-4 first-of-type:border-0 first-of-type:pt-0">
+      <legend className="mb-3 text-[13px] font-medium tracking-[0.08em] text-gris uppercase">{titulo}</legend>
+      <div className="grid gap-x-6 gap-y-3 @2xl:grid-cols-2">{children}</div>
+    </fieldset>
+  );
+}
+
+function Numero({
+  id,
+  etiqueta,
+  detalle,
+  sufijo,
+  paso,
+  valor,
+  onChange,
+}: {
+  id: string;
+  etiqueta: string;
+  detalle?: string;
+  sufijo: string;
+  paso: number;
+  valor: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <label htmlFor={id} className="text-sm">
+          {etiqueta}
+        </label>
+        {detalle && <span className="text-[13px] text-gris">{detalle}</span>}
+      </div>
+      <div className="flex h-10 shrink-0 items-center rounded-[10px] border border-linea bg-white pr-3 focus-within:border-pino">
+        <input
+          id={id}
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step={paso}
+          value={valor}
+          onChange={(e) => onChange(Math.max(0, Number(e.target.value) || 0))}
+          className="h-full w-[76px] rounded-[10px] bg-transparent px-3 text-right text-[15px] font-medium tabular-nums outline-none"
+        />
+        <span className="text-[13px] text-gris">{sufijo}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Un piso real de la lista, calculado al momento con los números que estás editando. */
+function EjemploNumeros({ s }: { s: Supuestos }) {
+  const p = pisoPorId("verdi");
+  if (!p) return null;
+  const r = analizar(p, s);
+  return (
+    <div className="flex flex-col gap-3 rounded-[14px] bg-tinta p-4 text-white" aria-live="polite">
+      <p className="text-[13px] text-gris-claro">
+        Así quedaría {p.calle} ({eur(p.precio)}, {p.m2} m², para reformar) con estos números:
+      </p>
+      <dl className="grid grid-cols-2 gap-3 @lg:grid-cols-4">
+        {[
+          { t: "Inversión", v: eur(r.inversion) },
+          { t: "Venta est.", v: eur(r.venta) },
+          { t: "Beneficio", v: eurSigno(r.beneficio), lima: r.beneficio > 0 },
+          { t: "Rentabilidad", v: pct(r.rentabilidad), lima: r.rentabilidad >= s.objetivo },
+        ].map((x) => (
+          <div key={x.t} className="flex flex-col gap-0.5">
+            <dt className="text-xs text-gris-claro">{x.t}</dt>
+            <dd className={`font-display text-xl font-extrabold tabular-nums ${x.lima ? "text-lima" : ""}`}>{x.v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-[13px] text-menta">
+        Para tu {s.objetivo} %, no pagarías más de <span className="font-medium text-white">{eur(r.precioMaximo)}</span>.
+      </p>
+    </div>
+  );
+}
 
 function Seccion({ id, titulo, detalle, children }: { id: string; titulo: string; detalle?: string; children: ReactNode }) {
   return (

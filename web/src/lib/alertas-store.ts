@@ -18,23 +18,23 @@ export type AlertaGuardada = BorradorAlerta & {
 
 type Estado = { alertas: AlertaGuardada[]; recien: string | null };
 
-const CLAVE = "clau:alertas:v2";
+const CLAVE = "clau:alertas:v3";
 
 const SEMILLA: AlertaGuardada[] = [
   {
     ...BORRADOR_INICIAL,
     id: "gracia",
-    nombre: "Piso en Gràcia",
+    nombre: "Reformas en Gràcia",
     activa: true,
     creada: 0,
   },
   {
     ...BORRADOR_INICIAL,
     id: "benimaclet",
-    nombre: "Plan B en València",
+    nombre: "Benimaclet para reformar",
     ciudad: "València",
     barrios: ["Benimaclet"],
-    precioMax: 260000,
+    precioMax: 200000,
     habMin: 3,
     extras: { ascensor: "deseable", exterior: "da-igual", terraza: "deseable", noBajo: "da-igual" },
     frecuencia: "diario",
@@ -46,13 +46,15 @@ const SEMILLA: AlertaGuardada[] = [
   {
     ...BORRADOR_INICIAL,
     id: "ruzafa",
-    nombre: "Alquiler en Ruzafa",
-    operacion: "alquiler",
+    nombre: "Ruzafa, pisos grandes",
     ciudad: "València",
     barrios: ["Ruzafa"],
-    precioMax: 1100,
-    habMin: 1,
-    extras: { ascensor: "da-igual", exterior: "deseable", terraza: "da-igual", noBajo: "da-igual" },
+    precioMax: 250000,
+    rentMin: 18,
+    benefMin: 40000,
+    estados: ["reformar"],
+    m2Min: 90,
+    habMin: 3,
     avisarSi: "medias",
     canal: "movil",
     portales: PORTALES.filter((p) => p !== "pisos.com"),
@@ -137,6 +139,10 @@ export const alertasStore = {
   borrar(id: string) {
     const e = leer();
     escribir({ alertas: e.alertas.filter((a) => a.id !== id), recien: e.recien === id ? null : e.recien });
+  },
+  /** Las alertas tal cual, para descargar los datos. */
+  exportar() {
+    return leer().alertas;
   },
   /** Vuelve a las alertas de ejemplo y borra lo guardado. */
   reiniciar() {

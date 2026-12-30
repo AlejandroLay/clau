@@ -4,27 +4,29 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { ClauSymbol } from "@/components/brand/logo";
-import { Tag, euros } from "@/components/ui";
+import { Tag } from "@/components/ui";
 import { Campo, Interruptor, Pastilla, Segmentado, TarjetasOpcion } from "@/components/panel/controles";
 import {
   BARRIOS,
+  BENEFICIO,
   BORRADOR_INICIAL,
   EXTRAS,
-  nombreAuto,
   PRECIO,
+  RENTABILIDAD,
+  estadosTexto,
   lista,
+  nombreAuto,
   simular,
   type BorradorAlerta,
   type Canal,
   type Ciudad,
   type Evaluacion,
   type Nivel,
-  type Operacion,
 } from "@/lib/alertas";
-import { PORTALES, difZona, pisosEncontrados } from "@/lib/pisos";
 import { alertasStore } from "@/lib/alertas-store";
-
-const fmt = (n: number) => new Intl.NumberFormat("es-ES", { useGrouping: "always" }).format(n);
+import { useSupuestos } from "@/lib/ajustes";
+import { ESTADOS_PISO, eur, eurSigno, pct } from "@/lib/inversion";
+import { PORTALES, pisosEncontrados } from "@/lib/pisos";
 
 const NIVELES: { id: Nivel; texto: string; activo: string }[] = [
   { id: "da-igual", texto: "Da igual", activo: "peer-checked:bg-white peer-checked:text-tinta peer-checked:shadow-[0_0_0_1px_var(--color-linea)]" },
@@ -36,19 +38,14 @@ const CANAL_TEXTO: Record<Canal, string> = { telegram: "Telegram", correo: "corr
 
 export function CreadorAlerta() {
   const router = useRouter();
+  const s = useSupuestos();
   const [b, setB] = useState<BorradorAlerta>(BORRADOR_INICIAL);
   const [guardando, setGuardando] = useState(false);
 
   const set = <K extends keyof BorradorAlerta>(k: K, v: BorradorAlerta[K]) => setB((prev) => ({ ...prev, [k]: v }));
   const alternar = <T,>(l: T[], v: T) => (l.includes(v) ? l.filter((x) => x !== v) : [...l, v]);
+  const sim = simular(pisosEncontrados, b, s);
 
-  const rango = PRECIO[b.operacion];
-  const precioTexto = b.operacion === "compra" ? euros(b.precioMax) : `${euros(b.precioMax)}/mes`;
-  const sim = simular(pisosEncontrados, b);
-
-  function cambiarOperacion(op: Operacion) {
-    setB((prev) => ({ ...prev, operacion: op, precioMax: PRECIO[op].inicial }));
-  }
   function cambiarCiudad(c: Ciudad) {
     setB((prev) => ({ ...prev, ciudad: c, barrios: [] }));
   }
@@ -67,9 +64,9 @@ export function CreadorAlerta() {
           ← Mis alertas
         </Link>
         <h1 className="font-display text-[40px] leading-none font-extrabold tracking-[-0.03em]">Nueva alerta</h1>
-        <p className="max-w-[560px] text-[15px] text-gris">
-          Dile a Clau qué buscar y cuándo avisar. A la derecha ves en vivo cómo queda y qué te habría llegado esta semana. Se
-          guardará como una alerta más en Mis alertas.
+        <p className="max-w-[600px] text-[15px] text-gris">
+          Dile a Clau dónde buscar y qué números tiene que dar una operación. A la derecha ves en vivo qué oportunidades te habrían
+          llegado esta semana.
         </p>
       </div>
 
@@ -93,21 +90,9 @@ export function CreadorAlerta() {
           </Paso>
 
           {/* 2 · Dónde */}
-          <Paso n={2} titulo="Dónde busca" detalle="Si no marcas barrios, Clau mira toda la ciudad.">
-            <div className="grid gap-5 @lg:grid-cols-2">
-              <Campo titulo="Operación">
-                <Segmentado
-                  nombre="operacion"
-                  etiqueta="Operación"
-                  valor={b.operacion}
-                  onChange={cambiarOperacion}
-                  opciones={[
-                    { id: "compra", texto: "Comprar" },
-                    { id: "alquiler", texto: "Alquilar" },
-                  ]}
-                />
-              </Campo>
-              <Campo titulo="Ciudad">
+          <Paso n={2} titulo="Dónde invertir" detalle="Si no marcas barrios, Clau mira toda la ciudad.">
+            <Campo titulo="Ciudad">
+              <div className="max-w-[360px]">
                 <Segmentado
                   nombre="ciudad"
                   etiqueta="Ciudad"
@@ -115,8 +100,8 @@ export function CreadorAlerta() {
                   onChange={cambiarCiudad}
                   opciones={(Object.keys(BARRIOS) as Ciudad[]).map((c) => ({ id: c, texto: c }))}
                 />
-              </Campo>
-            </div>
+              </div>
+            </Campo>
             <Campo titulo="Barrios" valor={b.barrios.length ? `${b.barrios.length} elegidos` : "Toda la ciudad"}>
               <div className="flex flex-wrap gap-1.5">
                 {BARRIOS[b.ciudad].map((barrio) => (
@@ -128,24 +113,83 @@ export function CreadorAlerta() {
             </Campo>
           </Paso>
 
-          {/* 3 · Lo básico */}
-          <Paso n={3} titulo="Lo básico" detalle="Todo esto cuenta como imprescindible.">
+          {/* 3 · Tus números */}
+          <Paso n={3} titulo="Tus números" detalle="Lo que tiene que dar la operación para que te avise. Cuenta como imprescindible.">
             <div className="grid gap-x-8 gap-y-5 @lg:grid-cols-2">
-              <Campo titulo="Precio máximo" valor={b.precioMax >= rango.max ? "Sin límite" : `Hasta ${precioTexto}`}>
+              <Campo titulo="Precio de compra" valor={b.precioMax >= PRECIO.max ? "Sin límite" : `Hasta ${eur(b.precioMax)}`}>
                 <input
                   type="range"
-                  aria-label="Precio máximo"
-                  min={rango.min}
-                  max={rango.max}
-                  step={rango.paso}
+                  aria-label="Precio máximo de compra"
+                  min={PRECIO.min}
+                  max={PRECIO.max}
+                  step={PRECIO.paso}
                   value={b.precioMax}
                   onChange={(e) => set("precioMax", Number(e.target.value))}
                   className="w-full accent-pino"
                 />
-                <div className="flex justify-between text-[13px] text-gris tabular-nums">
-                  <span>{fmt(rango.min)} €</span>
-                  <span>{fmt(rango.max)} €+</span>
-                </div>
+                <Extremos a={eur(PRECIO.min)} b={`${eur(PRECIO.max)}+`} />
+              </Campo>
+              <Campo titulo="Rentabilidad mínima" valor={`${b.rentMin} %`}>
+                <input
+                  type="range"
+                  aria-label="Rentabilidad mínima"
+                  min={RENTABILIDAD.min}
+                  max={RENTABILIDAD.max}
+                  step={RENTABILIDAD.paso}
+                  value={b.rentMin}
+                  onChange={(e) => set("rentMin", Number(e.target.value))}
+                  className="w-full accent-pino"
+                />
+                <Extremos a="0 %" b="40 %" />
+              </Campo>
+              <Campo titulo="Beneficio mínimo" valor={b.benefMin === 0 ? "Sin mínimo" : `Desde ${eur(b.benefMin)}`}>
+                <input
+                  type="range"
+                  aria-label="Beneficio mínimo"
+                  min={BENEFICIO.min}
+                  max={BENEFICIO.max}
+                  step={BENEFICIO.paso}
+                  value={b.benefMin}
+                  onChange={(e) => set("benefMin", Number(e.target.value))}
+                  className="w-full accent-pino"
+                />
+                <Extremos a="Sin mínimo" b={eur(BENEFICIO.max)} />
+              </Campo>
+              <div className="flex flex-col justify-center gap-1 rounded-[12px] bg-niebla p-4 text-sm">
+                <span className="font-medium">¿Cómo se calcula?</span>
+                <span className="text-gris">
+                  Compra + {pct(s.gastosCompra)} de gastos + reforma según el estado + gastos mientras es tuyo, frente al precio de venta
+                  reformado de la zona. Los supuestos están en{" "}
+                  <Link href="/panel/ajustes#numeros" className="font-medium text-pino hover:underline">
+                    Ajustes
+                  </Link>
+                  .
+                </span>
+              </div>
+            </div>
+          </Paso>
+
+          {/* 4 · El piso */}
+          <Paso n={4} titulo="El piso" detalle="Qué tipo de piso te interesa comprar.">
+            <Campo titulo="Estado" valor={estadosTexto(b)}>
+              <div className="flex flex-wrap gap-1.5">
+                {ESTADOS_PISO.map((e) => (
+                  <Pastilla key={e.id} activa={b.estados.includes(e.id)} onClick={() => set("estados", alternar(b.estados, e.id))}>
+                    {e.texto}
+                  </Pastilla>
+                ))}
+              </div>
+              <p className="text-[13px] text-gris">Los pisos para reformar suelen dar más margen, pero llevan más tiempo y más riesgo.</p>
+            </Campo>
+            <div className="grid gap-x-8 gap-y-5 @lg:grid-cols-2">
+              <Campo titulo="Habitaciones">
+                <Segmentado
+                  nombre="habitaciones"
+                  etiqueta="Habitaciones mínimas"
+                  valor={String(b.habMin)}
+                  onChange={(v) => set("habMin", Number(v))}
+                  opciones={[1, 2, 3, 4].map((n) => ({ id: String(n), texto: `${n}+` }))}
+                />
               </Campo>
               <Campo titulo="Metros mínimos" valor={b.m2Min === 0 ? "Cualquiera" : `Desde ${b.m2Min} m²`}>
                 <input
@@ -158,34 +202,12 @@ export function CreadorAlerta() {
                   onChange={(e) => set("m2Min", Number(e.target.value))}
                   className="w-full accent-pino"
                 />
-                <div className="flex justify-between text-[13px] text-gris tabular-nums">
-                  <span>0 m²</span>
-                  <span>150 m²</span>
-                </div>
-              </Campo>
-              <Campo titulo="Habitaciones">
-                <Segmentado
-                  nombre="habitaciones"
-                  etiqueta="Habitaciones mínimas"
-                  valor={String(b.habMin)}
-                  onChange={(v) => set("habMin", Number(v))}
-                  opciones={[1, 2, 3, 4].map((n) => ({ id: String(n), texto: `${n}+` }))}
-                />
-              </Campo>
-              <Campo titulo="Baños">
-                <Segmentado
-                  nombre="banos"
-                  etiqueta="Baños mínimos"
-                  valor={String(b.banosMin)}
-                  onChange={(v) => set("banosMin", Number(v))}
-                  opciones={[1, 2, 3].map((n) => ({ id: String(n), texto: `${n}+` }))}
-                />
               </Campo>
             </div>
           </Paso>
 
-          {/* 4 · Lo demás */}
-          <Paso n={4} titulo="Lo demás" detalle="Decide qué es imprescindible y qué solo suma.">
+          {/* 5 · Lo demás */}
+          <Paso n={5} titulo="Lo que ayuda a vender" detalle="Decide qué es imprescindible y qué solo suma.">
             <ul className="flex flex-col divide-y divide-linea-suave">
               {EXTRAS.map((e) => (
                 <li key={e.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3 first:pt-0 last:pb-0">
@@ -204,23 +226,23 @@ export function CreadorAlerta() {
             <ReglaEncaje />
           </Paso>
 
-          {/* 5 · Cuándo avisar */}
-          <Paso n={5} titulo="Cuándo avisar" detalle="Mejor pocos avisos buenos que muchos regulares.">
+          {/* 6 · Cuándo avisar */}
+          <Paso n={6} titulo="Cuándo avisar" detalle="Mejor pocas oportunidades buenas que muchas regulares.">
             <TarjetasOpcion
               nombre="avisar-si"
               etiqueta="Avisar si"
               valor={b.avisarSi}
               onChange={(v) => set("avisarSi", v)}
               opciones={[
-                { id: "encaja", titulo: "Solo si encaja", detalle: "Cumple todo lo imprescindible." },
-                { id: "medias", titulo: "También a medias", detalle: "Le falta una sola cosa." },
+                { id: "encaja", titulo: "Solo si encaja", detalle: "Cumple tus números y todo lo imprescindible." },
+                { id: "medias", titulo: "También a medias", detalle: "Le falta una sola cosa: a veces se negocia." },
               ]}
             />
             <div className="flex flex-col gap-3.5">
-              <Interruptor activo={b.soloBajoZona} onChange={(v) => set("soloBajoZona", v)} detalle="Que pida menos €/m² que los parecidos del barrio.">
+              <Interruptor activo={b.soloBajoZona} onChange={(v) => set("soloBajoZona", v)} detalle="Que pida menos €/m² que la media del barrio.">
                 Solo si está por debajo del precio de la zona
               </Interruptor>
-              <Interruptor activo={b.bajadas} onChange={(v) => set("bajadas", v)} detalle="Si un piso que encaja baja de precio, vuelve a avisar.">
+              <Interruptor activo={b.bajadas} onChange={(v) => set("bajadas", v)} detalle="Si un piso que sigues baja de precio, vuelve a avisar con los números nuevos.">
                 Avisar también de bajadas de precio
               </Interruptor>
             </div>
@@ -239,16 +261,16 @@ export function CreadorAlerta() {
             </Campo>
           </Paso>
 
-          {/* 6 · Por dónde */}
-          <Paso n={6} titulo="Por dónde y en qué portales">
+          {/* 7 · Por dónde */}
+          <Paso n={7} titulo="Por dónde y en qué portales">
             <TarjetasOpcion
               nombre="canal"
               etiqueta="Canal"
               valor={b.canal}
               onChange={(v) => set("canal", v)}
               opciones={[
-                { id: "telegram", titulo: "Telegram", detalle: "Un mensaje en tu chat con Clau." },
-                { id: "correo", titulo: "Correo", detalle: "Un email con el piso o el resumen." },
+                { id: "telegram", titulo: "Telegram", detalle: "Lo más rápido: las buenas vuelan." },
+                { id: "correo", titulo: "Correo", detalle: "Un email con los números." },
                 { id: "movil", titulo: "Móvil", detalle: "Notificación en la pantalla." },
               ]}
             />
@@ -276,25 +298,27 @@ export function CreadorAlerta() {
         <aside aria-label="Vista previa de la alerta" className="flex flex-col gap-4 @4xl:sticky @4xl:top-6">
           <section className="flex flex-col gap-4 rounded-[18px] bg-tinta p-5 text-white">
             <h2 className="text-[13px] font-medium tracking-[0.08em] text-gris-claro uppercase">Así queda</h2>
-            <Resumen b={b} precioTexto={precioTexto} oscuro />
+            <Resumen b={b} />
           </section>
 
           <section className="flex flex-col gap-3.5 rounded-[18px] border border-linea bg-white p-5" aria-live="polite">
             <h2 className="text-[13px] font-medium tracking-[0.08em] text-gris uppercase">Con los pisos de esta semana</h2>
             {sim.sinDatos ? (
-              <p className="text-sm text-gris">
-                {b.operacion === "alquiler"
-                  ? "Aún no hay pisos de alquiler de ejemplo para simular. Cuando el motor esté conectado verás aquí los reales."
-                  : `Aún no hay pisos de ejemplo en ${b.ciudad}.`}
-              </p>
+              <p className="text-sm text-gris">Aún no hay pisos de ejemplo en {b.ciudad}.</p>
             ) : (
               <>
                 <p className="text-[15px]">
                   Te habrían llegado{" "}
                   <strong className="font-display text-[28px] leading-none font-extrabold tabular-nums">{sim.avisos.length}</strong>{" "}
-                  {sim.avisos.length === 1 ? "aviso" : "avisos"} <span className="text-gris">de {sim.total} pisos vistos</span>
+                  {sim.avisos.length === 1 ? "oportunidad" : "oportunidades"} <span className="text-gris">de {sim.total} pisos vistos</span>
                 </p>
                 <BarraEncaje encaja={sim.encaja} medias={sim.medias} no={sim.no} />
+                {sim.avisos.length > 0 && (
+                  <p className="text-sm text-gris">
+                    Beneficio estimado entre todas:{" "}
+                    <span className="font-medium text-pino">{eurSigno(sim.avisos.reduce((t, e) => t + e.analisis.beneficio, 0))}</span>
+                  </p>
+                )}
               </>
             )}
           </section>
@@ -324,22 +348,21 @@ export function CreadorAlerta() {
 
 /* ───────────── Resumen en lenguaje normal ───────────── */
 
-function Resumen({ b, precioTexto, oscuro = false }: { b: BorradorAlerta; precioTexto: string; oscuro?: boolean }) {
-  const fuerte = oscuro ? "font-medium text-lima" : "font-medium text-pino";
-  const imprescindibles = [
+function Resumen({ b }: { b: BorradorAlerta }) {
+  const fuerte = "font-medium text-lima";
+  const requisitos = [
     `${b.habMin}+ ${b.habMin === 1 ? "habitación" : "habitaciones"}`,
-    ...(b.banosMin > 1 ? [`${b.banosMin}+ baños`] : []),
     ...(b.m2Min > 0 ? [`desde ${b.m2Min} m²`] : []),
     ...EXTRAS.filter((e) => b.extras[e.id] === "imprescindible").map((e) => e.frase),
   ];
   const deseables = EXTRAS.filter((e) => b.extras[e.id] === "deseable").map((e) => e.texto.toLowerCase());
-  const sinLimite = b.precioMax >= PRECIO[b.operacion].max;
+  const sinLimite = b.precioMax >= PRECIO.max;
   const cuando =
     b.frecuencia === "momento" ? "al momento" : b.frecuencia === "diario" ? "en un resumen cada mañana" : "en un resumen los lunes";
   return (
-    <div className={`flex flex-col gap-3 text-[15px] leading-relaxed ${oscuro ? "text-menta" : "text-gris"}`}>
+    <div className="flex flex-col gap-3 text-[15px] leading-relaxed text-menta">
       <p>
-        Clau te buscará pisos {b.operacion === "compra" ? "en venta" : "de alquiler"}{" "}
+        Clau buscará pisos para comprar{" "}
         {b.barrios.length ? (
           <>
             en <span className={fuerte}>{lista(b.barrios, "o")}</span> ({b.ciudad})
@@ -349,9 +372,18 @@ function Resumen({ b, precioTexto, oscuro = false }: { b: BorradorAlerta; precio
             en <span className={fuerte}>toda {b.ciudad}</span>
           </>
         )}
-        {sinLimite ? ", sin tope de precio" : <>, de hasta <span className={fuerte}>{precioTexto}</span></>}, con{" "}
-        <span className={fuerte}>{lista(imprescindibles)}</span>.
-        {deseables.length > 0 && <> Si además tiene {lista(deseables)}, mejor.</>}
+        {sinLimite ? ", sin tope de compra" : <>, por <span className={fuerte}>{eur(b.precioMax)}</span> o menos</>}, que den al menos un{" "}
+        <span className={fuerte}>{b.rentMin} % de rentabilidad</span>
+        {b.benefMin > 0 && (
+          <>
+            {" "}
+            y <span className={fuerte}>{eur(b.benefMin)} de beneficio</span>
+          </>
+        )}
+        .
+      </p>
+      <p>
+        {estadosTexto(b)}, con {lista(requisitos)}.{deseables.length > 0 && <> Si además tiene {lista(deseables)}, mejor.</>}
       </p>
       <p>
         Te avisará {b.avisarSi === "encaja" ? "solo cuando encaje" : "cuando encaje o esté a medias"}
@@ -391,12 +423,12 @@ function BarraEncaje({ encaja, medias, no }: { encaja: number; medias: number; n
 /* ───────────── Vista previa del aviso ───────────── */
 
 function lineaPiso(e: Evaluacion) {
-  const dif = difZona(e.piso);
+  const a = e.analisis;
   return {
     titulo: `${e.piso.calle} · ${e.piso.barrio}`,
-    precio: euros(e.piso.precio),
-    zona: dif === 0 ? "= zona" : `${dif < 0 ? "−" : "+"}${Math.abs(dif)} % zona`,
-    datos: `${e.piso.habitaciones} hab · ${e.piso.m2} m² · ${e.piso.planta}${e.piso.ascensor ? " con ascensor" : ""}`,
+    precio: eur(e.piso.precio),
+    numeros: `${eurSigno(a.beneficio)} · ${pct(a.rentabilidad)}`,
+    datos: `${ESTADOS_PISO.find((x) => x.id === e.piso.estado)!.corto} · ${e.piso.m2} m² · venta est. ${eur(a.venta)}`,
   };
 }
 
@@ -406,7 +438,7 @@ function VistaAviso({ b, avisos, sinDatos }: { b: BorradorAlerta; avisos: Evalua
       <p className="rounded-[12px] border border-dashed border-linea p-4 text-sm text-gris">
         {sinDatos
           ? "Cuando haya pisos con los que probar, aquí verás el aviso tal cual."
-          : "Con estos requisitos no te habría llegado nada esta semana. Prueba a subir el precio o pasar algo de imprescindible a «me gustaría»."}
+          : "Con estos números no te habría llegado nada esta semana. Prueba a bajar la rentabilidad mínima o subir el presupuesto."}
       </p>
     );
   }
@@ -414,9 +446,9 @@ function VistaAviso({ b, avisos, sinDatos }: { b: BorradorAlerta; avisos: Evalua
   const primero = avisos[0];
   const l = lineaPiso(primero);
   const resumen = b.frecuencia !== "momento";
-  const etiqueta = primero.encaje === "encaja" ? "Encaja contigo" : `A medias · falta ${lista(primero.falta)}`;
+  const etiqueta = primero.encaje === "encaja" ? "Oportunidad" : `A medias · falta ${lista(primero.falta)}`;
   const titular = resumen
-    ? `${avisos.length} ${avisos.length === 1 ? "piso nuevo" : "pisos nuevos"} para ti`
+    ? `${avisos.length} ${avisos.length === 1 ? "oportunidad nueva" : "oportunidades nuevas"}`
     : `${etiqueta}: ${l.titulo}`;
 
   if (b.canal === "movil") {
@@ -429,7 +461,7 @@ function VistaAviso({ b, avisos, sinDatos }: { b: BorradorAlerta; avisos: Evalua
           </span>
           <span className="font-medium">{titular}</span>
           <span className="text-menta">
-            {resumen ? avisos.slice(0, 3).map((a) => a.piso.calle).join(" · ") : `${l.precio} · ${l.zona} · ${l.datos}`}
+            {resumen ? avisos.slice(0, 3).map((a) => a.piso.calle).join(" · ") : `${l.precio} · ${l.numeros}`}
           </span>
         </div>
       </div>
@@ -483,17 +515,17 @@ function FichaAviso({ e, grande = false }: { e: Evaluacion; grande?: boolean }) 
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-1.5">
         <Tag tone={e.encaje === "encaja" ? "encaja" : "medias"} className="px-2 py-0.5 text-xs">
-          {e.encaje === "encaja" ? "Encaja contigo" : `A medias · falta ${lista(e.falta)}`}
+          {e.encaje === "encaja" ? "Oportunidad" : `A medias · falta ${lista(e.falta)}`}
         </Tag>
         {e.ademas.length > 0 && <span className="text-xs text-pino">+ {lista(e.ademas)}</span>}
       </div>
       <span className="font-medium">{l.titulo}</span>
       <span className="tabular-nums">
         <span className={grande ? "font-display text-xl font-extrabold" : "font-medium"}>{l.precio}</span>{" "}
-        <span className="text-gris">· {l.zona}</span>
+        <span className={e.analisis.beneficio < 0 ? "text-aviso" : "text-pino"}>· {l.numeros}</span>
       </span>
       <span className="text-[13px] text-gris">{l.datos}</span>
-      {grande && <span className="mt-1 w-fit rounded-md bg-pino px-3 py-1.5 text-[13px] font-medium text-white">Ver piso</span>}
+      {grande && <span className="mt-1 w-fit rounded-md bg-pino px-3 py-1.5 text-[13px] font-medium text-white">Ver los números</span>}
     </div>
   );
 }
@@ -528,11 +560,20 @@ function Paso({ n, titulo, detalle, children }: { n: number; titulo: string; det
   );
 }
 
+function Extremos({ a, b }: { a: string; b: string }) {
+  return (
+    <div className="flex justify-between text-[13px] text-gris tabular-nums">
+      <span>{a}</span>
+      <span>{b}</span>
+    </div>
+  );
+}
+
 function ReglaEncaje() {
   return (
     <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-[12px] bg-niebla p-4 text-sm">
       <p className="flex items-center gap-2">
-        <Tag tone="encaja" className="px-2 py-0.5 text-xs">Encaja</Tag> cumple todo lo imprescindible
+        <Tag tone="encaja" className="px-2 py-0.5 text-xs">Encaja</Tag> cumple tus números y lo imprescindible
       </p>
       <p className="flex items-center gap-2">
         <Tag tone="medias" className="px-2 py-0.5 text-xs">A medias</Tag> le falta una cosa

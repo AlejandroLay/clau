@@ -7,7 +7,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-8 text-sm text-gris">
         <div className="flex flex-wrap items-center gap-4">
           <ClauLogo size={20} />
-          <span>© 2026 Clau. Valoraciones orientativas, no tasaciones oficiales.</span>
+          <span>© 2026 Clau. Estimaciones orientativas, no asesoramiento financiero.</span>
         </div>
         <nav aria-label="Pie de página" className="flex gap-5">
           <Link href="#" className="underline-offset-4 hover:underline">Privacidad</Link>

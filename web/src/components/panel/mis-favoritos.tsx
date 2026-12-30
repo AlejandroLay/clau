@@ -3,35 +3,32 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
-import { Tag, euros } from "@/components/ui";
+import { Tag } from "@/components/ui";
 import { Segmentado } from "@/components/panel/controles";
 import { IconoCorazon } from "@/components/panel/iconos";
+import { TAG_ENCAJE } from "@/components/panel/pisos-explorer";
 import type { Encaje } from "@/lib/ejemplo";
 import { ESTADOS, favoritos as almacenFavoritos, favoritosAcciones, useFavoritos, type EstadoFavorito, type Favorito } from "@/lib/favoritos";
-import { difZona, haceTexto, pisosEncontrados, type PisoEncontrado } from "@/lib/pisos";
+import { useSupuestos } from "@/lib/ajustes";
+import { ESTADOS_PISO, eur, eurSigno, pct, tonoRentabilidad } from "@/lib/inversion";
+import { useOportunidades, type Oportunidad } from "@/lib/oportunidades";
+import { diasTexto, difZona } from "@/lib/pisos";
 
 type Vista = "tarjetas" | "comparar";
 type FiltroEstado = "todos" | EstadoFavorito;
-type Guardado = { fav: Favorito; piso: PisoEncontrado };
-
-const fmt = (n: number) => new Intl.NumberFormat("es-ES", { useGrouping: "always" }).format(n);
-
-const TAG_ENCAJE: Record<Encaje, { tone: "encaja" | "medias" | "no"; texto: string }> = {
-  encaja: { tone: "encaja", texto: "Encaja contigo" },
-  medias: { tone: "medias", texto: "A medias" },
-  no: { tone: "no", texto: "No encaja" },
-};
+type Guardado = { fav: Favorito; op: Oportunidad };
 
 /** Color del punto de cada estado de seguimiento. */
 const PUNTO: Record<EstadoFavorito, string> = {
-  "por-ver": "bg-gris-claro",
+  analizar: "bg-gris-claro",
   visita: "bg-lima shadow-[inset_0_0_0_1px_rgba(15,26,23,0.25)]",
-  visto: "bg-pino",
+  oferta: "bg-pino",
   descartado: "bg-aviso",
 };
 
 export function MisFavoritos() {
   const favs = useFavoritos();
+  const oportunidades = useOportunidades();
   const [vista, setVista] = useState<Vista>("tarjetas");
   const [filtro, setFiltro] = useState<FiltroEstado>("todos");
   const [quitado, setQuitado] = useState<Favorito | null>(null);
@@ -40,8 +37,8 @@ export function MisFavoritos() {
   const guardados: Guardado[] = [...favs]
     .sort((a, b) => b.guardado - a.guardado)
     .flatMap((fav) => {
-      const piso = pisosEncontrados.find((p) => p.id === fav.id);
-      return piso ? [{ fav, piso }] : [];
+      const op = oportunidades.find((o) => o.piso.id === fav.id);
+      return op ? [{ fav, op }] : [];
     });
   const visibles = guardados.filter((g) => filtro === "todos" || g.fav.estado === filtro);
   const cuenta = (e: FiltroEstado) => (e === "todos" ? guardados.length : guardados.filter((g) => g.fav.estado === e).length);
@@ -64,7 +61,7 @@ export function MisFavoritos() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="font-display text-[40px] leading-none font-extrabold tracking-[-0.03em]">Favoritos</h1>
-          <p className="text-[15px] text-gris">Tu lista corta. Apunta en qué punto está cada piso y compáralos para decidir.</p>
+          <p className="text-[15px] text-gris">Las oportunidades que sigues. Apunta en qué punto está cada una y compara sus números antes de hacer una oferta.</p>
         </div>
         {guardados.length > 0 && (
           <Segmentado
@@ -85,7 +82,7 @@ export function MisFavoritos() {
       {guardados.length === 0 ? (
         <Vacio
           titulo="Aún no has guardado ningún piso"
-          texto="Pulsa el corazón de un piso en «Pisos encontrados» y aparecerá aquí para seguirlo y compararlo."
+          texto="Pulsa el corazón de un piso en «Pisos encontrados» y aparecerá aquí para seguir la operación y comparar sus números."
           accion={
             <Link href="/panel/pisos" className="mt-2 rounded-[10px] bg-pino px-5 py-3 text-[15px] font-medium text-white hover:bg-pino-oscuro">
               Ver pisos encontrados
@@ -148,9 +145,14 @@ export function MisFavoritos() {
 /* ───────────── Tarjeta ───────────── */
 
 function TarjetaFavorito({ g, onQuitar }: { g: Guardado; onQuitar: () => void }) {
-  const { fav, piso: p } = g;
+  const { fav, op } = g;
+  const p = op.piso;
+  const a = op.analisis;
+  const s = useSupuestos();
   const dif = difZona(p);
-  const t = TAG_ENCAJE[p.encaje];
+  const t = TAG_ENCAJE[op.encaje];
+  const estado = ESTADOS_PISO.find((e) => e.id === p.estado)!;
+  const margen = a.precioMaximo - p.precio;
   const descartado = fav.estado === "descartado";
   const idNota = `nota-${fav.id}`;
 
@@ -168,6 +170,7 @@ function TarjetaFavorito({ g, onQuitar }: { g: Guardado; onQuitar: () => void })
         <div className="absolute top-3 left-3">
           <Tag tone={t.tone}>{t.texto}</Tag>
         </div>
+
         <button
           type="button"
           onClick={onQuitar}
@@ -176,32 +179,52 @@ function TarjetaFavorito({ g, onQuitar }: { g: Guardado; onQuitar: () => void })
         >
           <IconoCorazon lleno className="size-5" />
         </button>
-        {p.bajada && (
-          <div className="absolute bottom-3 left-3">
-            <Tag tone="oscuro">↓ Bajó {fmt(p.bajada)} €</Tag>
-          </div>
-        )}
+        <div className="absolute bottom-3 left-3 flex flex-wrap gap-1.5">
+          <Tag tone="oscuro">{estado.corto}</Tag>
+          {p.bajada && <Tag tone="oscuro">↓ Bajó {eur(p.bajada)}</Tag>}
+        </div>
       </div>
 
       <div className={`flex flex-1 flex-col gap-3 p-4 ${descartado ? "text-gris" : ""}`}>
         <div className="flex flex-col gap-1.5">
           <div className="flex items-baseline justify-between gap-2">
             <p className={`font-display text-[26px] leading-none font-extrabold tracking-[-0.02em] tabular-nums ${descartado ? "line-through decoration-2" : ""}`}>
-              {euros(p.precio)}
+              {eur(p.precio)}
             </p>
-            <p className="text-[13px] text-gris tabular-nums">{fmt(Math.round(p.precio / p.m2))} €/m²</p>
+            <p className={`text-[13px] font-medium tabular-nums ${dif < 0 ? "text-pino" : dif > 0 ? "text-aviso" : "text-gris"}`}>
+              {dif === 0 ? "= zona" : `${dif < 0 ? "−" : "+"}${Math.abs(dif)} % zona`}
+            </p>
           </div>
           <h2 className="truncate text-[15px] font-medium" title={`${p.calle} · ${p.barrio}`}>
-            {p.calle} · {p.barrio}
+            <Link href={`/panel/pisos/${p.id}`} className="hover:underline">
+              {p.calle} · {p.barrio}
+            </Link>
           </h2>
           <p className="text-sm text-gris">
-            {p.habitaciones} hab · {p.banos} {p.banos === 1 ? "baño" : "baños"} · {p.m2} m² · {p.planta}
+            {p.habitaciones} hab · {p.m2} m² · {p.planta}
             {p.ascensor ? " · ascensor" : ""}
           </p>
-          <p className={`text-sm font-medium ${dif < 0 ? "text-pino" : dif > 0 ? "text-aviso" : "text-gris"}`}>
-            {dif === 0 ? "Al precio de la zona" : `${Math.abs(dif)} % ${dif < 0 ? "más barato" : "más caro"} que la zona`}
-          </p>
         </div>
+
+        <dl className="grid grid-cols-3 gap-2 rounded-[12px] bg-niebla p-3 text-center">
+          <div className="flex flex-col gap-0.5">
+            <dt className="text-xs text-gris">Beneficio</dt>
+            <dd className={`text-[15px] font-medium tabular-nums ${a.beneficio < 0 ? "text-aviso" : "text-tinta"}`}>{eurSigno(a.beneficio)}</dd>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <dt className="text-xs text-gris">Rentab.</dt>
+            <dd className={`text-[15px] font-medium tabular-nums ${tonoRentabilidad(a.rentabilidad, s.objetivo)}`}>{pct(a.rentabilidad)}</dd>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <dt className="text-xs text-gris">Precio máx.</dt>
+            <dd className="text-[15px] font-medium tabular-nums">{eur(a.precioMaximo)}</dd>
+          </div>
+        </dl>
+        <p className={`text-[13px] ${margen >= 0 ? "text-pino" : "text-gris"}`}>
+          {margen >= 0
+            ? `Margen de ${eur(margen)} sobre el precio para tu ${s.objetivo} %.`
+            : `Para tu ${s.objetivo} % habría que bajarlo ${eur(-margen)}.`}
+        </p>
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`estado-${fav.id}`} className="text-[13px] font-medium text-gris">
@@ -234,14 +257,16 @@ function TarjetaFavorito({ g, onQuitar }: { g: Guardado; onQuitar: () => void })
             onChange={(e) => favoritosAcciones.cambiar(fav.id, { nota: e.target.value })}
             rows={2}
             maxLength={280}
-            placeholder="Qué te gustó, a quién llamar, dudas…"
+            placeholder="Presupuesto de reforma, oferta, a quién llamar…"
             className="resize-none rounded-[10px] border border-transparent bg-niebla px-3 py-2.5 text-sm text-tinta placeholder:text-gris focus:border-linea focus:bg-white"
           />
         </div>
 
         <div className="mt-auto flex items-center justify-between gap-2 border-t border-linea-suave pt-3 text-[13px] text-gris">
-          <span className="truncate">{p.portales.join(" · ")}</span>
-          <span className="shrink-0">Encontrado {haceTexto(p.minutos)}</span>
+          <span className="truncate">{diasTexto(p.dias)}</span>
+          <Link href={`/panel/pisos/${p.id}`} className="shrink-0 font-medium text-pino hover:underline">
+            Ver los números →
+          </Link>
         </div>
       </div>
     </article>
@@ -262,35 +287,46 @@ const si = (v: boolean) => (v ? "Sí" : "No");
 const PESO_ENCAJE: Record<Encaje, number> = { encaja: 2, medias: 1, no: 0 };
 
 const FILAS: Fila[] = [
-  { titulo: "Precio", valor: (g) => euros(g.piso.precio), puntua: (g) => g.piso.precio, mejor: "menor" },
-  { titulo: "€/m²", valor: (g) => `${fmt(Math.round(g.piso.precio / g.piso.m2))} €`, puntua: (g) => g.piso.precio / g.piso.m2, mejor: "menor" },
+  { titulo: "Compra", valor: (g) => eur(g.op.piso.precio), puntua: (g) => g.op.piso.precio, mejor: "menor" },
   {
     titulo: "Frente a la zona",
     valor: (g) => {
-      const d = difZona(g.piso);
+      const d = difZona(g.op.piso);
       return d === 0 ? "= zona" : `${d < 0 ? "−" : "+"}${Math.abs(d)} %`;
     },
-    puntua: (g) => difZona(g.piso),
+    puntua: (g) => difZona(g.op.piso),
     mejor: "menor",
   },
-  { titulo: "Metros", valor: (g) => `${g.piso.m2} m²`, puntua: (g) => g.piso.m2, mejor: "mayor" },
-  { titulo: "Habitaciones", valor: (g) => g.piso.habitaciones, puntua: (g) => g.piso.habitaciones, mejor: "mayor" },
-  { titulo: "Baños", valor: (g) => g.piso.banos, puntua: (g) => g.piso.banos, mejor: "mayor" },
-  { titulo: "Planta", valor: (g) => g.piso.planta },
-  { titulo: "Ascensor", valor: (g) => si(g.piso.ascensor), puntua: (g) => Number(g.piso.ascensor), mejor: "mayor" },
-  { titulo: "Terraza", valor: (g) => si(g.piso.terraza), puntua: (g) => Number(g.piso.terraza), mejor: "mayor" },
-  { titulo: "Exterior", valor: (g) => si(g.piso.exterior), puntua: (g) => Number(g.piso.exterior), mejor: "mayor" },
+  { titulo: "Estado del piso", valor: (g) => ESTADOS_PISO.find((e) => e.id === g.op.piso.estado)!.corto },
+  { titulo: "Reforma est.", valor: (g) => eur(g.op.analisis.reforma), puntua: (g) => g.op.analisis.reforma, mejor: "menor" },
+  { titulo: "Inversión total", valor: (g) => eur(g.op.analisis.inversion), puntua: (g) => g.op.analisis.inversion, mejor: "menor" },
+  { titulo: "Venta est.", valor: (g) => eur(g.op.analisis.venta) },
+  { titulo: "Beneficio", valor: (g) => eurSigno(g.op.analisis.beneficio), puntua: (g) => g.op.analisis.beneficio, mejor: "mayor" },
+  { titulo: "Rentabilidad", valor: (g) => pct(g.op.analisis.rentabilidad), puntua: (g) => g.op.analisis.rentabilidad, mejor: "mayor" },
+  { titulo: "Anual", valor: (g) => pct(g.op.analisis.anual), puntua: (g) => g.op.analisis.anual, mejor: "mayor" },
+  { titulo: "Precio máximo", valor: (g) => eur(g.op.analisis.precioMaximo) },
+  {
+    titulo: "Margen para negociar",
+    valor: (g) => eurSigno(g.op.analisis.precioMaximo - g.op.piso.precio),
+    puntua: (g) => g.op.analisis.precioMaximo - g.op.piso.precio,
+    mejor: "mayor",
+  },
+  { titulo: "Meses", valor: (g) => g.op.analisis.meses, puntua: (g) => g.op.analisis.meses, mejor: "menor" },
+  { titulo: "Metros", valor: (g) => `${g.op.piso.m2} m²` },
+  { titulo: "Habitaciones", valor: (g) => g.op.piso.habitaciones },
+  { titulo: "Ascensor", valor: (g) => si(g.op.piso.ascensor), puntua: (g) => Number(g.op.piso.ascensor), mejor: "mayor" },
+  { titulo: "Publicado", valor: (g) => `${g.op.piso.dias} días`, puntua: (g) => g.op.piso.dias, mejor: "mayor" },
   {
     titulo: "Encaje",
     valor: (g) => {
-      const t = TAG_ENCAJE[g.piso.encaje];
+      const t = TAG_ENCAJE[g.op.encaje];
       return <Tag tone={t.tone} className="px-2 py-0.5 text-xs">{t.texto}</Tag>;
     },
-    puntua: (g) => PESO_ENCAJE[g.piso.encaje],
+    puntua: (g) => PESO_ENCAJE[g.op.encaje],
     mejor: "mayor",
   },
   {
-    titulo: "Estado",
+    titulo: "Seguimiento",
     valor: (g) => (
       <span className="inline-flex items-center gap-2">
         <span aria-hidden className={`size-2.5 rounded-full ${PUNTO[g.fav.estado]}`} />
@@ -298,7 +334,6 @@ const FILAS: Fila[] = [
       </span>
     ),
   },
-  { titulo: "Portales", valor: (g) => g.piso.portales.join(", ") },
 ];
 
 function Comparador({ guardados }: { guardados: Guardado[] }) {
@@ -307,17 +342,19 @@ function Comparador({ guardados }: { guardados: Guardado[] }) {
       {/* relative: contiene los textos solo para lector (absolutos) dentro del scroll, sin ensanchar la página */}
       <div className="relative overflow-x-auto rounded-[18px] border border-linea bg-white">
         <table className="w-full border-collapse text-[15px]">
-          <caption className="sr-only">Comparación de tus pisos favoritos</caption>
+          <caption className="sr-only">Comparación de los números de tus favoritos</caption>
           <thead>
             <tr>
               <td className="sticky left-0 z-[1] w-[150px] min-w-[150px] border-b border-linea bg-white" />
               {guardados.map((g) => (
                 <th key={g.fav.id} scope="col" className="min-w-[190px] border-b border-linea p-3 text-left align-top font-medium">
                   <div className="relative mb-2.5 aspect-[16/10] overflow-hidden rounded-[10px] bg-brote">
-                    <Image src={g.piso.foto} alt="" fill sizes="200px" placeholder="blur" className="object-cover" />
+                    <Image src={g.op.piso.foto} alt="" fill sizes="200px" placeholder="blur" className="object-cover" />
                   </div>
-                  <span className="block text-sm leading-snug">{g.piso.calle}</span>
-                  <span className="block text-[13px] font-normal text-gris">{g.piso.barrio}</span>
+                  <Link href={`/panel/pisos/${g.op.piso.id}`} className="block text-sm leading-snug hover:underline">
+                    {g.op.piso.calle}
+                  </Link>
+                  <span className="block text-[13px] font-normal text-gris">{g.op.piso.barrio}</span>
                 </th>
               ))}
             </tr>
@@ -350,7 +387,7 @@ function Comparador({ guardados }: { guardados: Guardado[] }) {
         </table>
       </div>
       <p className="flex items-center gap-2 text-[13px] text-gris">
-        <span aria-hidden className="inline-block size-3 rounded-sm bg-lima" /> El mejor valor de cada fila entre los que comparas.
+        <span aria-hidden className="inline-block size-3 rounded-sm bg-lima" /> El mejor valor de cada fila entre los que comparas. «Publicado»: más días suele dar más margen para negociar.
       </p>
     </div>
   );

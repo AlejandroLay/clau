@@ -4,8 +4,8 @@ import {
   ATuMedida,
   Avisos,
   ComoFunciona,
-  ElEncaje,
   Hero,
+  LasCuentas,
   LlamadaFinal,
 } from "@/components/landing/sections";
 
@@ -16,7 +16,7 @@ export default function Home() {
       <main id="contenido">
         <Hero />
         <ComoFunciona />
-        <ElEncaje />
+        <LasCuentas />
         <ATuMedida />
         <Avisos />
         <LlamadaFinal />
